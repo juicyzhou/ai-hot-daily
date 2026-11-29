@@ -18,6 +18,7 @@ AI HOT 每日速递 —— 生成器
 import os
 import sys
 import json
+import gzip
 import html
 import argparse
 import urllib.request
@@ -277,10 +278,16 @@ def fetch(since_iso=None, take=100, max_pages=10, mode="selected"):
         url = f"{API}?mode={mode}&window={window}&limit={take}"
         if cursor:
             url += "&cursor=" + urllib.parse.quote(cursor)
-        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        # v1 API 自 2026-11-29 起强制压缩传输：请求头必须带 Accept-Encoding: gzip，
+        # 且 urllib 不会自动解压，需按 Content-Encoding 手动 gzip 解压后再 json 解析。
+        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Encoding": "gzip"})
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
-                data = json.load(r)
+                raw = r.read()
+                enc = (r.headers.get("Content-Encoding") or "").lower()
+                if "gzip" in enc:
+                    raw = gzip.decompress(raw)
+                data = json.loads(raw.decode("utf-8"))
         except Exception as e:
             print(f"[warn] 拉取数据失败: {e}", file=sys.stderr)
             break
